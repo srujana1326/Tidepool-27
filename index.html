@@ -787,6 +787,30 @@ dialog{max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px - env(safe-ar
   [data-cell],[data-add],[data-entry],[data-goal],[data-hl],[data-td-entry],[data-zday],[data-bottle],[data-bottle-read],[data-state],[data-book],[data-ftype],[data-edit-log],.pl-it,.tp-it,.vitem{cursor:pointer}
   button,a,[role=button],label,select,input,.td-card,.mchip,.bar{-webkit-tap-highlight-color:rgba(63,57,52,.08)}
 }
+/* photo a day */
+.ph-card{margin-top:14px}
+.ph-add{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:100%;min-height:150px;margin-top:10px;border:1.5px dashed #D6CBBB;border-radius:14px;background:#FBF8F3;color:var(--ink,#3F3934);cursor:pointer}
+.ph-add svg{width:34px;height:34px;color:#9C8F80}
+.ph-add small{color:#9C8F80}
+.ph-today{display:flex;gap:14px;align-items:flex-start;margin-top:10px;flex-wrap:wrap}
+.ph-main{width:min(240px,100%);aspect-ratio:4/5;object-fit:cover;border-radius:6px;background:#EFE7DA;border:8px solid #fff;box-shadow:0 4px 14px rgba(60,45,30,.14);transform:rotate(-1.2deg)}
+.ph-side{flex:1;min-width:180px;display:flex;flex-direction:column;gap:4px}
+.ph-strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(34px,1fr));gap:5px;margin-top:12px}
+.ph-cell{position:relative;aspect-ratio:1;padding:0;min-height:0;border:1px solid var(--line2,#E8E0D4);border-radius:7px;background:#FBF8F3;overflow:hidden;font-size:11px;color:#A79C8F;cursor:pointer}
+.ph-cell span{position:absolute;left:4px;bottom:2px;line-height:1.2}
+.ph-cell img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ph-cell.has span{color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.5)}
+.ph-cell.now{border-color:#3F3934;border-width:1.5px}
+.ph-cell:disabled{opacity:.45;cursor:default}
+.ph-styles{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.ph-canvas{display:flex;justify-content:center;background:#EFE7DA;border-radius:12px;padding:10px;min-height:200px;align-items:center}
+.ph-canvas img{max-width:100%;max-height:62dvh;border-radius:4px;box-shadow:0 4px 18px rgba(60,45,30,.18)}
+.ph-view{text-align:center}
+.ph-view img{max-width:100%;max-height:60dvh;border:10px solid #fff;box-shadow:0 4px 18px rgba(60,45,30,.18);border-radius:4px}
+.ph-view-date{font-family:var(--serif);font-style:italic;margin:10px 0 2px}
+.ph-view-cap{margin:0;color:#6F655A}
+dialog.phdlg{width:min(640px,96vw)}
+.ph-ready{background:#FBF4EA;border-color:#E9D9C2}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
 }
@@ -1001,7 +1025,7 @@ async function saveNow(){
 
 /* ============ undo ============ */
 const undoStack = [];
-function snap(){ return JSON.stringify({settings:S.settings, goals:S.goals, entries:S.entries, logs:S.logs, months:S.months, books:S.books||{}, shelfOrder:S.shelfOrder||[], trips:S.trips||{}, bottles:S.bottles||[]}); }
+function snap(){ return JSON.stringify({settings:S.settings, goals:S.goals, entries:S.entries, logs:S.logs, months:S.months, books:S.books||{}, shelfOrder:S.shelfOrder||[], trips:S.trips||{}, bottles:S.bottles||[], daily:S.daily||{}}); }
 function pushUndo(){ undoStack.push({kind:'plan', data:snap()}); if(undoStack.length>80) undoStack.shift(); }
 function pushBoardUndo(m){ undoStack.push({kind:'board', m, data:S.boards[m].items.map(i => ({...i}))}); if(undoStack.length>80) undoStack.shift(); }
 function undo(){
@@ -2859,6 +2883,263 @@ if(!window.claude){
 const noTap = () => {};
 ['#main', 'header.top', '#fullPrev'].forEach(sel => { const el = $(sel); if(el) el.addEventListener('click', noTap); });
 $$('dialog').forEach(d => d.addEventListener('click', noTap));
+/* ============ Photo a day + month recap ============
+   Each photo is kept on this device under its own key ("photo:YYYY-MM-DD"),
+   so the planner itself stays small. S.daily[date] = {cap} holds the caption. */
+const PH = { cache:new Map(), target:null };
+const realToday = () => localToday();
+const ymOf = d => d.slice(0,7);
+const ymLabel = ym => `${MONTHS[Number(ym.slice(5,7))-1]} ${ym.slice(0,4)}`;
+const daysInYm = ym => new Date(Number(ym.slice(0,4)), Number(ym.slice(5,7)), 0).getDate();
+const dayKey = (ym, d) => `${ym}-${String(d).padStart(2,'0')}`;
+function daily(){ if(!S.daily) S.daily = {}; return S.daily; }
+async function photoGet(d){
+  if(PH.cache.has(d)) return PH.cache.get(d);
+  let v = null; try{ v = await Store.get('photo:'+d); }catch(e){}
+  PH.cache.set(d, v || null); return v || null;
+}
+async function photoSet(d, src){
+  await Store.set('photo:'+d, src); PH.cache.set(d, src);
+}
+async function photoDel(d){ try{ await Store.set('photo:'+d, null); }catch(e){} PH.cache.set(d, null); }
+const hasPhoto = d => !!(daily()[d] && daily()[d].has);
+function photosIn(ym){ return Object.keys(daily()).filter(d => d.startsWith(ym) && daily()[d].has).sort(); }
+
+/* ---- the card on Today (and a strip on the Month page) ---- */
+function photoStrip(ym){
+  const n = daysInYm(ym), t = realToday();
+  let cells = '';
+  for(let d=1; d<=n; d++){
+    const k = dayKey(ym,d), has = hasPhoto(k), future = k > t;
+    cells += `<button class="ph-cell ${has?'has':''} ${k===t?'now':''}" ${future?'disabled':''} data-ph-day="${k}" aria-label="${has?'Photo for':'Add a photo for'} ${MONTHS[Number(ym.slice(5,7))-1]} ${d}">${has?`<img data-ph-img="${k}" alt="">`:''}<span>${d}</span></button>`;
+  }
+  return `<div class="ph-strip">${cells}</div>`;
+}
+function photoCardHTML(){
+  const t = realToday(), ym = ymOf(t), has = hasPhoto(t), cap = daily()[t]?.cap || '';
+  const got = photosIn(ym).length, n = daysInYm(ym);
+  const main = has
+    ? `<div class="ph-today"><img class="ph-main" data-ph-img="${t}" alt="Today's photo">
+        <div class="ph-side"><label for="phCap" class="tiny muted">A few words about today</label>
+        <input id="phCap" maxlength="80" value="${esc(cap)}" placeholder="Sunny walk after work…">
+        <div class="row" style="margin-top:8px"><button class="small" data-ph-day="${t}">Change photo</button><button class="small ghost" data-ph-remove="${t}">Remove</button></div></div></div>`
+    : `<button class="ph-add" data-ph-day="${t}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="3"/><path d="M8 6l1.5-2h5L16 6"/><rect x="9" y="10" width="6" height="6" rx="2"/></svg><b>Add today's photo</b><small>Take one or pick from your library</small></button>`;
+  return `<section class="card ph-card" aria-label="Photo of the day">
+    <div class="row"><h3 style="margin:0">Photo of the day</h3><span class="tiny muted">${nice2(t)}</span><span class="spacer"></span><span class="tiny muted">${got} of ${n} days</span></div>
+    ${main}
+    ${photoStrip(ym)}
+    <div class="row" style="margin-top:8px"><span class="tiny muted">${monthEndNote(ym)}</span><span class="spacer"></span><button class="small ${isMonthEnd()?'primary':''}" data-ph-recap="${ym}" ${got?'':'disabled'}>${ymLabel(ym).split(' ')[0]} recap</button></div>
+  </section>`;
+}
+function nice2(d){ return `${WDL[new Date(d+'T12:00').getDay()]}, ${MONTHS[Number(d.slice(5,7))-1]} ${Number(d.slice(8))}`; }
+function isMonthEnd(){ const t = realToday(); return Number(t.slice(8)) >= daysInYm(ymOf(t)) - 1; }
+function monthEndNote(ym){
+  const left = daysInYm(ym) - Number(realToday().slice(8));
+  return left<=0 ? 'Your month recap is ready.' : left===1 ? 'One more day, then your month recap is ready.' : `Your recap comes together at the end of the month (${left} days to go).`;
+}
+function lastMonthYm(){ const t = new Date(realToday()+'T12:00'); t.setDate(0); return `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}`; }
+function recapBanner(){
+  const t = realToday(), ym = ymOf(t), day = Number(t.slice(8)), seen = S.ui.recapSeen || {};
+  let show = null;
+  if(day <= 5){ const lm = lastMonthYm(); if(photosIn(lm).length && !seen[lm]) show = lm; }
+  if(!show && day === daysInYm(ym) && new Date().getHours() >= 18 && photosIn(ym).length && !seen[ym]) show = ym;
+  if(!show) return '';
+  return `<div class="banner ph-ready"><span><b>Your ${ymLabel(show).split(' ')[0]} recap is ready.</b> ${photosIn(show).length} days of photos, turned into something to keep.</span><span class="spacer"></span><button class="small primary" data-ph-recap="${show}">See it</button></div>`;
+}
+const _renderTodayPhotos = renderToday;
+renderToday = function(){
+  const html = _renderTodayPhotos(), i = html.indexOf('<section class="card bt-card"');
+  const card = photoCardHTML(), ban = recapBanner();
+  const withCard = i > 0 ? html.slice(0,i) + card + stickerGap(sticker('flower','86%',8,-18)) + html.slice(i) : html + card;
+  return ban + withCard;
+};
+const _renderMonthPhotos = renderMonth;
+renderMonth = function(){
+  const ym = `2027-${String(ui.month+1).padStart(2,'0')}`, got = photosIn(ym).length;
+  return _renderMonthPhotos() + `<section class="card ph-card" style="margin-top:14px"><div class="row"><h3 style="margin:0">Photo diary</h3><span class="tiny muted">${got} of ${daysInYm(ym)} days</span><span class="spacer"></span><button class="small" data-ph-recap="${ym}" ${got?'':'disabled'}>Make ${MONTHS[ui.month]} recap</button></div>${photoStrip(ym)}</section>`;
+};
+// fill in images after each render
+const _renderPhotos = render;
+render = function(){ _renderPhotos(); fillPhotos(); };
+async function fillPhotos(){
+  for(const img of $$('img[data-ph-img]')){ const src = await photoGet(img.dataset.phImg); if(src && img.isConnected) img.src = src; }
+}
+
+/* ---- adding, changing, removing ---- */
+function pickPhoto(d){
+  PH.target = d;
+  let inp = $('#phFile');
+  if(!inp){ inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.id = 'phFile'; inp.hidden = true; document.body.appendChild(inp);
+    inp.addEventListener('change', async () => {
+      const f = inp.files[0]; inp.value = ''; if(!f || !PH.target) return;
+      try{
+        const {src} = await downscale(f, 1200);
+        await photoSet(PH.target, src);
+        pushUndo(); daily()[PH.target] = Object.assign({}, daily()[PH.target], {has:true});
+        save(); render(); toast(PH.target===realToday() ? 'Today’s photo is in' : `Photo added for ${nice2(PH.target)}`);
+      }catch(e){ toast(e && /quota/i.test(e.message||e.name||'') ? 'Your phone is out of space for photos. Save a backup, then remove a few.' : 'Could not read that photo'); }
+    });
+  }
+  inp.click();
+}
+document.addEventListener('click', ev => {
+  const t = ev.target; let el;
+  if((el = t.closest('[data-ph-day]'))){ ev.stopPropagation();
+    const d = el.dataset.phDay;
+    if(hasPhoto(d) && !el.classList.contains('small') && el.classList.contains('ph-cell')) openPhoto(d); else pickPhoto(d); return; }
+  if((el = t.closest('[data-ph-remove]'))){ ev.stopPropagation(); const d = el.dataset.phRemove; const keep = PH.cache.get(d);
+    pushUndo(); daily()[d] = Object.assign({}, daily()[d], {has:false}); save(); render();
+    toast('Photo removed', 'Undo', async () => { if(keep) await photoSet(d, keep); daily()[d].has = true; save(); render(); }); $('#genDlg').open && $('#genDlg').close(); return; }
+  if((el = t.closest('[data-ph-recap]'))){ ev.stopPropagation(); openRecap(el.dataset.phRecap); return; }
+  if((el = t.closest('[data-ph-style]'))){ ev.stopPropagation(); drawRecap(el.dataset.phStyle); return; }
+  if(t.closest('#phSave')){ ev.stopPropagation(); saveRecap(); return; }
+  if(t.closest('#phClose')){ ev.stopPropagation(); $('#genDlg').close(); return; }
+}, true);
+document.addEventListener('change', ev => {
+  if(ev.target.id==='phCap'){ const d = realToday(); daily()[d] = Object.assign({}, daily()[d], {cap:ev.target.value.trim()}); save(); }
+});
+async function openPhoto(d){
+  const src = await photoGet(d); const cap = daily()[d]?.cap || '';
+  $('#genDlg').classList.add('phdlg');
+  $('#genBody').innerHTML = `<div class="ph-view"><img src="${src||''}" alt="Photo for ${nice2(d)}"><p class="ph-view-date">${nice2(d)}</p>${cap?`<p class="ph-view-cap">${esc(cap)}</p>`:''}</div>
+    <div class="actions"><button class="ghost" data-ph-remove="${d}">Remove</button><span class="spacer"></span><button class="small" data-ph-day="${d}">Change photo</button><button class="primary" id="phClose">Close</button></div>`;
+  $('#genDlg').showModal();
+  $('#genDlg').addEventListener('close', () => $('#genDlg').classList.remove('phdlg'), {once:true});
+}
+
+/* ---- month recap art ---- */
+let recap = null;
+function openRecap(ym){
+  recap = {ym, style:'polaroid', canvas:null};
+  S.ui.recapSeen = Object.assign({}, S.ui.recapSeen, {[ym]:true}); save();
+  $('#genDlg').classList.add('phdlg');
+  $('#genBody').innerHTML = `<h2 style="margin-top:0">${ymLabel(ym).split(' ')[0]}, in pictures</h2>
+    <div class="ph-styles" role="group" aria-label="Recap style">
+      <button class="small primary" data-ph-style="polaroid">Polaroids</button>
+      <button class="small" data-ph-style="calendar">Photo calendar</button>
+      <button class="small" data-ph-style="color">Color story</button></div>
+    <div class="ph-canvas" id="phCanvasBox"><p class="muted tiny">Making your recap…</p></div>
+    <div class="actions"><button id="phClose">Close</button><button class="primary" id="phSave">Save image</button></div>`;
+  $('#genDlg').showModal();
+  $('#genDlg').addEventListener('close', () => $('#genDlg').classList.remove('phdlg'), {once:true});
+  drawRecap('polaroid');
+}
+const loadImg = src => new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+function cover(ctx, img, x, y, w, h){
+  const r = Math.max(w/img.width, h/img.height), sw = w/r, sh = h/r;
+  ctx.drawImage(img, (img.width-sw)/2, (img.height-sh)/2, sw, sh, x, y, w, h);
+}
+function rr(ctx, x, y, w, h, r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+function paper(ctx, W, H, base='#F6F1E9'){
+  ctx.fillStyle = base; ctx.fillRect(0,0,W,H);
+  let seed = 7; const rnd = () => (seed = (seed*16807) % 2147483647) / 2147483647;
+  for(let i=0;i<5200;i++){ ctx.fillStyle = `rgba(120,100,80,${(rnd()*0.05).toFixed(3)})`; ctx.fillRect(rnd()*W, rnd()*H, 2, 2); }
+}
+function tape(ctx, x, y, w, ang, color){
+  ctx.save(); ctx.translate(x,y); ctx.rotate(ang); ctx.globalAlpha = .7; ctx.fillStyle = color;
+  ctx.beginPath(); ctx.moveTo(-w/2,-14); for(let i=0;i<=8;i++) ctx.lineTo(-w/2+w*i/8, -14+(i%2?3:0)); ctx.lineTo(w/2,14); for(let i=8;i>=0;i--) ctx.lineTo(-w/2+w*i/8, 14-(i%2?3:0)); ctx.closePath(); ctx.fill(); ctx.restore();
+}
+function avgColor(img){
+  const c = document.createElement('canvas'); c.width = c.height = 12; const x = c.getContext('2d'); x.drawImage(img,0,0,12,12);
+  const d = x.getImageData(0,0,12,12).data; let r=0,g=0,b=0; for(let i=0;i<d.length;i+=4){ r+=d[i]; g+=d[i+1]; b+=d[i+2]; }
+  const n = d.length/4; return [r/n, g/n, b/n].map(Math.round);
+}
+function monthStats(ym){
+  const a = ym+'-01', z = ym+'-'+String(daysInYm(ym)).padStart(2,'0');
+  const done = ym.startsWith('2027') ? occsIn(a, z).filter(o => isDone(o)).length : 0;
+  const logs = S.logs.filter(l => l.date >= a && l.date <= z);
+  const per = S.goals.map(g => ({g, n: logs.filter(l => l.goalId===g.id).reduce((s,l) => s + (g.mode==='measure'?0:Number(l.amount)||0), 0)})).filter(x => x.n>0);
+  return {done, per};
+}
+async function drawRecap(style){
+  recap.style = style;
+  $$('[data-ph-style]').forEach(b => b.classList.toggle('primary', b.dataset.phStyle===style));
+  const ym = recap.ym, days = photosIn(ym), W = 1080, H = 1350;
+  const imgs = {}; for(const d of days){ const src = await photoGet(d); if(src) imgs[d] = await loadImg(src); }
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const ctx = c.getContext('2d');
+  const serif = getComputedStyle(document.documentElement).getPropertyValue('--serif') || 'Georgia, serif';
+  const sans = getComputedStyle(document.body).fontFamily;
+  const month = ymLabel(ym).split(' ')[0], st = monthStats(ym), n = daysInYm(ym);
+  paper(ctx, W, H);
+  if(style==='polaroid'){
+    ctx.fillStyle = '#3F3934'; ctx.font = `600 76px ${serif}`; ctx.fillText(month, 80, 140);
+    ctx.font = `400 30px ${sans}`; ctx.fillStyle = '#8C8276'; ctx.fillText(`${days.length} days in pictures · ${ym.slice(0,4)}`, 84, 188);
+    const list = days.length<=20 ? days : Array.from({length:20}, (_,i) => days[Math.round(i*(days.length-1)/19)]), cols = list.length > 12 ? 4 : list.length > 6 ? 3 : 2;
+    const cw = (W-120)/cols, rows = Math.ceil(list.length/cols), ch = Math.min(cw*1.18, (H-330)/Math.max(rows,1));
+    let seed = 11; const rnd = () => (seed = (seed*16807) % 2147483647) / 2147483647;
+    list.forEach((d,i) => {
+      const cx = 60 + (i%cols)*cw + cw/2 + (rnd()-.5)*18, cy = 250 + Math.floor(i/cols)*ch + ch/2 + (rnd()-.5)*14;
+      const pw = cw*0.86, ph = Math.min(ch*0.9, pw*1.16), ang = (rnd()-.5)*0.16;
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang);
+      ctx.shadowColor = 'rgba(60,45,30,.18)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 6; ctx.fillStyle = '#FFFDF8'; ctx.fillRect(-pw/2, -ph/2, pw, ph); ctx.shadowColor = 'transparent';
+      const m = pw*0.06, iw = pw-2*m, ih = ph - m - pw*0.2;
+      if(imgs[d]) cover(ctx, imgs[d], -pw/2+m, -ph/2+m, iw, ih);
+      ctx.fillStyle = '#6F655A'; ctx.font = `italic 400 ${Math.round(pw*0.085)}px ${serif}`;
+      ctx.fillText(`${month.slice(0,3)} ${Number(d.slice(8))}`, -pw/2+m, ph/2 - pw*0.07);
+      ctx.restore();
+      if(i%3===0) tape(ctx, cx + (rnd()-.5)*30, cy - ph/2 + 4, pw*0.38, (rnd()-.5)*0.5, ['#F3C9D4','#D8CCF2','#CBE8DD','#F6DDB0'][i%4]);
+    });
+  } else if(style==='calendar'){
+    ctx.fillStyle = '#3F3934'; ctx.font = `600 80px ${serif}`; ctx.textAlign = 'center'; ctx.fillText(month, W/2, 140);
+    ctx.font = `400 28px ${sans}`; ctx.fillStyle = '#8C8276'; ctx.fillText(`${days.length} of ${n} days captured`, W/2, 186); ctx.textAlign = 'left';
+    const ws = S.settings.weekStart, first = new Date(ym+'-01T12:00').getDay(), lead = (first - ws + 7) % 7;
+    const cell = (W-140)/7, gap = 8, rows = Math.ceil((lead+n)/7), gx = 70, gy = Math.max(290, 250 + (H-250-150 - rows*cell)/2);
+    ctx.font = `600 24px ${sans}`; ctx.fillStyle = '#A79C8F';
+    for(let i=0;i<7;i++) ctx.fillText(WD[(ws+i)%7].slice(0,2), gx + i*cell + cell/2 - 14, gy - 18);
+    for(let d=1; d<=n; d++){
+      const p = lead + d - 1, x = gx + (p%7)*cell, y = gy + Math.floor(p/7)*cell, k = dayKey(ym,d);
+      ctx.save(); rr(ctx, x+gap/2, y+gap/2, cell-gap, cell-gap, 14); ctx.clip();
+      if(imgs[k]){ cover(ctx, imgs[k], x+gap/2, y+gap/2, cell-gap, cell-gap); ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.fillRect(x, y+cell-50, cell, 50); ctx.fillStyle = '#fff'; }
+      else { ctx.fillStyle = '#EFE7DA'; ctx.fillRect(x, y, cell, cell); ctx.fillStyle = '#B5AA9C'; }
+      ctx.font = `600 26px ${sans}`; ctx.fillText(String(d), x+16, y+cell-20); ctx.restore();
+    }
+  } else {
+    // color story: one stripe per day in that photo's own color, then the photos in a row of small frames
+    ctx.fillStyle = '#3F3934'; ctx.font = `600 80px ${serif}`; ctx.fillText(month, 80, 150);
+    ctx.font = `400 30px ${sans}`; ctx.fillStyle = '#8C8276'; ctx.fillText('the colors of my month', 84, 198);
+    const have = days.filter(d => imgs[d]), bx = 80, by = 260, bw = W-160, bh = 560, sw = bw / Math.max(have.length,1);
+    have.forEach((k,i) => { const [r,g,b] = avgColor(imgs[k]); ctx.fillStyle = `rgb(${r},${g},${b})`; ctx.fillRect(bx + i*sw, by, Math.ceil(sw)+1, bh); });
+    const grad = ctx.createLinearGradient(0, by, 0, by+bh); grad.addColorStop(0,'rgba(255,255,255,.18)'); grad.addColorStop(1,'rgba(255,255,255,0)'); ctx.fillStyle = grad; ctx.fillRect(bx, by, bw, bh);
+    ctx.font = `500 22px ${sans}`; ctx.fillStyle = '#A79C8F'; const sh = d => `${month.slice(0,3)} ${Number(d.slice(8))}`; if(have.length){ ctx.fillText(sh(have[0]), bx, by+bh+34); ctx.textAlign = 'right'; ctx.fillText(sh(have[have.length-1]), bx+bw, by+bh+34); } ctx.textAlign = 'left';
+    const pick = days.filter((_,i,a) => a.length<=6 || i % Math.ceil(a.length/6) === 0).slice(0,6);
+    const tw = (bw - 5*16)/6;
+    pick.forEach((d,i) => { const x = bx + i*(tw+16), y = by+bh+70; ctx.fillStyle = '#FFFDF8'; ctx.fillRect(x-6, y-6, tw+12, tw+12); if(imgs[d]) cover(ctx, imgs[d], x, y, tw, tw); });
+  }
+  // footer: what got done this month, in goal colors
+  const fy = H - 70; let fx = 80;
+  ctx.font = `600 26px ${sans}`;
+  if(st.done){ ctx.fillStyle = '#6F655A'; const s = `${st.done} plans done`; ctx.fillText(s, fx, fy); fx += ctx.measureText(s).width + 28; }
+  for(const {g, n:v} of st.per.slice(0,4)){ ctx.fillStyle = g.color; const s = `${g.sym} ${fmt(v)} ${g.unit}`; ctx.fillText(s, fx, fy); fx += ctx.measureText(s).width + 28; if(fx > W-200) break; }
+  ctx.save(); ctx.translate(W-90, H-82); ctx.scale(1.4,1.4); const mo = await loadImg('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-30 -24 60 50" width="60" height="50">${mochi('#EC6A8C','happy')}</svg>`)); if(mo) ctx.drawImage(mo, -30, -24, 60, 50); ctx.restore();
+  ctx.font = `400 20px ${sans}`; ctx.fillStyle = '#B5AA9C'; ctx.textAlign = 'right'; ctx.fillText('Tidepool ’27', W-140, H-36); ctx.textAlign = 'left';
+  recap.canvas = c;
+  const box = $('#phCanvasBox'); if(!box) return;
+  box.innerHTML = ''; const img = new Image(); img.alt = `${month} recap`; img.src = c.toDataURL('image/jpeg', .9); box.appendChild(img);
+}
+async function saveRecap(){
+  if(!recap?.canvas) return;
+  const name = `tidepool-${recap.ym}-${recap.style}.png`;
+  const blob = await new Promise(r => recap.canvas.toBlob(r, 'image/png'));
+  if(window.claude?.use){ const dl = await window.claude.use('downloads').catch(() => null); if(dl){ try{ await dl.save({filename:name, data:blob}); toast('Recap saved'); }catch(e){} return; } }
+  const file = new File([blob], name, {type:'image/png'});
+  if(navigator.canShare && navigator.canShare({files:[file]})){
+    try{ await navigator.share({files:[file]}); toast('Choose "Save Image" to keep it in Photos'); }catch(e){} return;
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+/* ---- photos travel with backups ---- */
+const _exportPhotos = exportBackup;
+exportBackup = async function(){
+  const all = {}; for(const d of Object.keys(daily())) if(daily()[d].has){ const s = await photoGet(d); if(s) all[d] = s; }
+  S.dailyPhotos = all;
+  try{ await _exportPhotos(); } finally { delete S.dailyPhotos; }
+};
+const _restorePhotos = restoreBackup;
+restoreBackup = async function(file){
+  await _restorePhotos(file);
+  if(S.dailyPhotos){ for(const [d, src] of Object.entries(S.dailyPhotos)) await photoSet(d, src); delete S.dailyPhotos; await saveNow(); render(); }
+};
 /* ============ App mode: sync between devices + install as an app ============
    As a plain file nothing here runs: the planner keeps saving in this browser.
    Opened as a Claude app, your planner is also kept in your private space
