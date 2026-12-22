@@ -746,6 +746,42 @@ nav.tabs .ti{display:none}
   .td-grip{display:none}
   .mchip,.bar,.td-card,.spine,.tp-it,.pl-it,.bt-float,.st-tile{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 }
+
+/* ---- fit any device: notch edges, iPad, sideways phone ---- */
+header.top{padding-left:max(16px, env(safe-area-inset-left));padding-right:max(16px, env(safe-area-inset-right))}
+main{padding-left:max(16px, env(safe-area-inset-left));padding-right:max(16px, env(safe-area-inset-right))}
+@media (min-width:641px) and (max-width:1000px){
+  header.top{flex-wrap:nowrap}
+  .tools .lbl{display:none}
+  .tools button{min-width:40px;padding-left:.6em;padding-right:.6em}
+  .brand-text{font-size:.95em;white-space:nowrap}
+  .tools{flex-wrap:nowrap;flex:none}
+  nav.tabs{flex:none}
+  nav.tabs button{padding-left:.65em;padding-right:.65em}
+}
+@media (min-width:641px) and (max-width:760px){ .brand-text{display:none} }
+/* sideways phone: one slim header row, nothing else sticks */
+@media (max-height:500px) and (min-width:641px){
+  header.top{flex-wrap:nowrap;padding-top:4px;padding-bottom:4px;gap:8px}
+  .brand-text{display:none}
+  .tools .lbl{display:none}
+  .tools button{min-height:34px;min-width:38px;padding:0 .5em}
+  nav.tabs button{min-height:30px;padding-top:2px;padding-bottom:2px}
+  .swim{position:relative!important;top:0!important}
+  #syncPill{display:none}
+}
+@media (min-width:1600px){ main{max-width:1500px} }
+
+/* iPhone sizing: never wider than the screen, no zoom-in when typing */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html,body{overflow-x:clip;max-width:100%}
+@media (pointer:coarse){ input,select,textarea{font-size:16px!important} }
+
+/* pop-ups always fit the iPhone screen; Save stays in reach */
+dialog{max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow:auto;overscroll-behavior:contain}
+@media (max-width:640px){
+  dialog form .actions,dialog .dlg .actions{position:sticky;bottom:-18px;background:var(--paper);margin:12px -20px -18px;padding:10px 20px calc(12px + env(safe-area-inset-bottom));border-top:1px solid #EFE7DA;z-index:2}
+}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
 }
@@ -1993,7 +2029,7 @@ const STICKERS = {
 };
 function sticker(kind, left, rot, top=-26){
   const inner = kind==='mochi' ? `<svg viewBox="-30 -26 60 52"><g stroke="#fff" stroke-width="0">${mochi('#EC6A8C')}</g></svg>` : `<svg viewBox="0 0 60 60">${STICKERS[kind]}</svg>`;
-  return `<span class="stk ${kind==='mochi'?'stk-mochi':''}" aria-hidden="true" style="left:${left};top:${top}px;--r:${rot}deg">${inner}</span>`;
+  return `<span class="stk ${kind==='mochi'?'stk-mochi':''}" aria-hidden="true" style="left:min(${left}, calc(100% - 58px));top:${top}px;--r:${rot}deg">${inner}</span>`;
 }
 function stickerGap(...items){ return `<div class="stk-gap" aria-hidden="true">${items.join('')}</div>`; }
 function stickerRoom(...items){ return `<div class="stk-gap roomy" aria-hidden="true">${items.join('')}</div>`; }
@@ -2713,8 +2749,17 @@ document.addEventListener('input', ev => { if(ev.target.id==='btDate') $$('[data
 /* ============ Phone: touch-friendly behaviour ============ */
 const isPhone = () => window.matchMedia('(max-width:640px)').matches;
 const coarse = () => window.matchMedia('(pointer:coarse)').matches;
-// 12 small calendars fit a phone better than the wide timeline
-if(isPhone()) ui.yearMode = 'grid';
+// 12 small calendars fit a phone or upright tablet better than the wide timeline,
+// unless you picked a layout yourself
+const narrowYear = () => window.innerWidth < 900;
+if(narrowYear()) ui.yearMode = 'grid';
+let yearPicked = false;
+document.addEventListener('click', ev => { if(ev.target.closest('[data-ymode]')) yearPicked = true; }, true);
+let lastNarrow = narrowYear();
+window.addEventListener('resize', () => {
+  const n = narrowYear(); if(n===lastNarrow) return; lastNarrow = n;
+  if(!yearPicked){ ui.yearMode = n ? 'grid' : 'timeline'; if(ui.view==='year' && ui.zoomM==null) render(); }
+});
 
 /* Press and hold to drag with a finger. A quick swipe scrolls the page as normal,
    a quick tap opens the plan, and holding for a moment picks the plan up. */
