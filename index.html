@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Tidepool ’27</title>
+<title>Yearlette</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="theme-color" content="#F6F1E9">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Tidepool">
+<meta name="apple-mobile-web-app-title" content="Yearlette">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 
 <meta name="claude:search" content="A cute, calm 2027 year planner with goals, a Today page, a year timeline you can zoom into, a growing tidepool, a bookshelf, a states map of postcards, vision boards and messages in bottles. Plans are dragged onto days and finished by dropping them in a pool. Cream background with a little seal mascot.">
@@ -1122,9 +1122,9 @@ body.lookB .pl-leg:nth-child(5n),body.lookB .goal-tab:nth-child(5n){background:#
 </head>
 <body>
 <header class="top">
-  <div class="brand" aria-label="Tidepool 2027 planner">
+  <div class="brand" aria-label="Yearlette, your 2027 planner">
     <span id="brandMascot"></span>
-    <span class="brand-text"><span id="appName">Tidepool ’27</span></span>
+    <span class="brand-text"><span id="appName">Yearlette</span></span>
   </div>
   <nav class="tabs" role="tablist" aria-label="Views">
     <button role="tab" data-view="today" aria-selected="true"><svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 12l3 3 5-6"/></svg>Today</button>
@@ -1273,7 +1273,7 @@ function mkGoal(o){ return Object.assign({id:uid(), name:'', unit:'', start:0, t
 function defaultState(){
   return {
     app:'stride27', version:2,
-    settings:{name:'Tidepool ’27', weekStart:1},
+    settings:{name:'Yearlette', weekStart:1},
     goals:[],
     entries:[], logs:[],
     months:THEMES.map(t => ({theme:t, priority:{}, journal:''})),
@@ -2201,13 +2201,13 @@ async function exportBackup(){
   if(window.claude?.use){
     const dl = await window.claude.use('downloads').catch(() => null);
     if(!dl){ toast('Backups can be saved from the app on a computer.'); return; }
-    try{ await dl.save({filename:`tidepool27-backup-${localToday()}.json`, data}); toast('Backup saved'); }
+    try{ await dl.save({filename:`yearlette-backup-${localToday()}.json`, data}); toast('Backup saved'); }
     catch(e){ if(e && e.code!=='declined') toast(e.code==='host_unavailable' ? 'This device cannot save files. Open the app on a computer to save a backup.' : 'The backup was not saved.'); }
     return;
   }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([data], {type:'application/json'}));
-  a.download = `tidepool27-backup-${localToday()}.json`;
+  a.download = `yearlette-backup-${localToday()}.json`;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   toast('Backup downloaded');
 }
@@ -2249,6 +2249,7 @@ async function init(){
   try{ localSaved = await Store.get('state'); if(localSaved && localSaved.app==='stride27') S = Object.assign(defaultState(), localSaved); else localSaved = null; }catch(e){}
   if(typeof cloudBoot==='function') await cloudBoot(localSaved);
   if(!S.ui.theme2){ S.goals.forEach(g => { if(OLD_GOAL_COLORS[g.color]) g.color = OLD_GOAL_COLORS[g.color]; }); if(S.settings.name==='Stride 27') S.settings.name = 'Tidepool ’27'; const oldT = ['First light on the dunes','Lighthouse weeks','Wildflower cliffs','Spring rain on the boardwalk','Open water','Long bright days','Salt and waves','Clifftop pines','Birds heading south','Amber hills','Fog over the harbor','Stars over the bay']; S.months.forEach((mo,i) => { if(mo.theme===oldT[i]) mo.theme = THEMES[i]; }); S.ui.theme2 = true; saveNow(); }
+  if(S.settings.name==='Tidepool ’27' || S.settings.name==='Stride 27'){ S.settings.name = 'Yearlette'; saveNow(); }
   if(!S.ui.noStars){ S.goals.forEach(g => { if(OLD_SYMS[g.sym]) g.sym = OLD_SYMS[g.sym]; }); S.ui.noStars = true; saveNow(); }
   if(!S.ui.starterPlan){ applyStarterPlan(); saveNow(); }
   const t = today(); if(t.startsWith('2027')) { ui.month = monthOf(t); ui.boardMonth = ui.month; }
@@ -3171,9 +3172,9 @@ if(!window.claude){
   const _exportBase = exportBackup;
   exportBackup = async function(){
     const data = JSON.stringify({...S, exportedAt:new Date().toISOString()});
-    const file = new File([data], `tidepool27-backup-${localToday()}.json`, {type:'application/json'});
+    const file = new File([data], `yearlette-backup-${localToday()}.json`, {type:'application/json'});
     if(coarse() && navigator.canShare && navigator.canShare({files:[file]})){
-      try{ await navigator.share({files:[file], title:'Tidepool ’27 backup'}); toast('Backup ready. Choose "Save to Files" to keep it.'); }
+      try{ await navigator.share({files:[file], title:'Yearlette backup'}); toast('Backup ready. Choose "Save to Files" to keep it.'); }
       catch(e){ if(e && e.name!=='AbortError') _exportBase(); }
       return;
     }
@@ -3431,7 +3432,7 @@ async function drawRecap(style){
   if(st.done){ ctx.fillStyle = '#6F655A'; const s = `${st.done} plans done`; ctx.fillText(s, fx, fy); fx += ctx.measureText(s).width + 28; }
   for(const {g, n:v} of st.per.slice(0,4)){ ctx.fillStyle = g.color; const s = `${g.sym} ${fmt(v)} ${g.unit}`; ctx.fillText(s, fx, fy); fx += ctx.measureText(s).width + 28; if(fx > W-200) break; }
   ctx.save(); ctx.translate(W-90, H-82); ctx.scale(1.4,1.4); const mo = await loadImg('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-30 -24 60 50" width="60" height="50">${mochi('#EC6A8C','happy')}</svg>`)); if(mo) ctx.drawImage(mo, -30, -24, 60, 50); ctx.restore();
-  ctx.font = `400 20px ${sans}`; ctx.fillStyle = '#B5AA9C'; ctx.textAlign = 'right'; ctx.fillText('Tidepool ’27', W-140, H-36); ctx.textAlign = 'left';
+  ctx.font = `400 20px ${sans}`; ctx.fillStyle = '#B5AA9C'; ctx.textAlign = 'right'; ctx.fillText('Yearlette', W-140, H-36); ctx.textAlign = 'left';
   }
   recap.canvas = c; recap.canvases = [c, ...extra];
   const box = $('#phCanvasBox'); if(!box) return;
@@ -3444,7 +3445,7 @@ async function saveRecap(){
   const list = recap.canvases || [recap.canvas];
   const files = [];
   for(let i=0; i<list.length; i++){
-    const name = `tidepool-${recap.ym}-${recap.style}${list.length>1?`-${i+1}`:''}.png`;
+    const name = `yearlette-${recap.ym}-${recap.style}${list.length>1?`-${i+1}`:''}.png`;
     const blob = await new Promise(r => list[i].toBlob(r, 'image/png'));
     files.push({name, blob});
   }
@@ -3466,6 +3467,7 @@ exportBackup = async function(){
 const _restorePhotos = restoreBackup;
 restoreBackup = async function(file){
   await _restorePhotos(file);
+  if(S.settings && (S.settings.name==='Tidepool ’27' || S.settings.name==='Stride 27')){ S.settings.name = 'Yearlette'; await saveNow(); render(); }
   if(S.dailyPhotos){ for(const [d, src] of Object.entries(S.dailyPhotos)) await photoSet(d, src); delete S.dailyPhotos; await saveNow(); render(); }
 };
 
@@ -3802,7 +3804,7 @@ async function doInstall(){
   if(!desktopNS) return;
   const st = await desktopNS.install.state();
   const r = st==='installed' && desktopNS.install.open ? await desktopNS.install.open() : await desktopNS.install.request();
-  if(r==='installed') toast('Installed! Open Tidepool ’27 from your apps.');
+  if(r==='installed') toast('Installed! Open Yearlette from your apps.');
   else if(r==='failed' || r==='unavailable') toast('Install from the Claude desktop app on your computer.');
   showInstall();
 }
