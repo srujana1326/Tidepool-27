@@ -3474,7 +3474,10 @@ exportBackup = async function(){
 };
 const _restorePhotos = restoreBackup;
 restoreBackup = async function(file){
+  const keepDaily = Object.assign({}, S.daily || {});
   await _restorePhotos(file);
+  // photos already on this phone stay: merge their days back in (the backup wins only for days it has)
+  S.daily = Object.assign({}, keepDaily, S.daily || {}); await saveNow(); render();
   if(S.settings && (S.settings.name==='Tidepool ’27' || S.settings.name==='Stride 27')){ S.settings.name = 'Yearlette'; await saveNow(); render(); }
   if(S.dailyPhotos){ for(const [d, src] of Object.entries(S.dailyPhotos)) await photoSet(d, src); delete S.dailyPhotos; await saveNow(); render(); }
 };
