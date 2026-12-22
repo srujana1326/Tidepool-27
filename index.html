@@ -3158,11 +3158,19 @@ render = function(){
 const _renderBannerTouch = renderBanner;
 renderBanner = function(){
   _renderBannerTouch();
-  const b = $('#storeBanner'); if(!b || !S.ui.firstPhone || ui.view!=='today') return;
+  const b = $('#storeBanner'); if(!b) return;
+  const empty = !S.goals.length && !S.entries.length;
+  if(empty && !S.ui.firstPhone && ['today','year','month','goal'].includes(ui.view)){
+    // the plan isn't in this app yet: say so plainly on every main page, even after "Start fresh"
+    b.insertAdjacentHTML('beforeend', `<div class="banner app-move ph-empty"><span><b>Your plan isn't in this app yet.</b> Tap <b>Bring in my plan</b> and pick your backup file (like <i>my-2027-plan-backup.json</i>) to fill in your goals and plans. Or add your first goal yourself.</span><span class="spacer"></span><button class="small primary" id="phRestore">Bring in my plan</button><button class="small" id="phAddGoal">Add a goal</button></div>`);
+    return;
+  }
+  if(!S.ui.firstPhone || ui.view!=='today') return;
   b.insertAdjacentHTML('beforeend', `<div class="banner app-move"><span><b>Welcome!</b> To bring in your plan, tap <b>Restore</b> (the ⇧ button at the top) and pick your backup file. Your plan is kept on this phone only, so tap ⇩ now and then to save a backup.</span><span class="spacer"></span><button class="small" id="phRestore">Restore a backup</button><button class="small ghost" id="phDone">Start fresh</button></div>`);
 };
 document.addEventListener('click', ev => {
   if(ev.target.closest('#phRestore')){ ev.stopPropagation(); $('#restoreFile').click(); return; }
+  if(ev.target.closest('#phAddGoal')){ ev.stopPropagation(); openGoal(null); return; }
   if(ev.target.closest('#phDone')){ ev.stopPropagation(); S.ui.firstPhone = false; save(); render(); }
 }, true);
 
