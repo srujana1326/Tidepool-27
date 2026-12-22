@@ -448,7 +448,7 @@ main{overflow-x:clip}
 .sw-tick.on{background:#3F3934;color:#fff}
 /* stickers */
 .stk-gap{position:relative;height:0;z-index:6}
-.stk{position:absolute;width:50px;height:50px;transform:rotate(var(--r));filter:drop-shadow(0 2px 2px rgba(80,60,40,.18));transition:transform .25s cubic-bezier(.3,1.6,.5,1);cursor:default}
+.stk{position:absolute;width:50px;height:50px;transform:rotate(var(--r));filter:drop-shadow(0 2px 2px rgba(80,60,40,.18));transition:transform .25s cubic-bezier(.3,1.6,.5,1);cursor:default;pointer-events:none}
 .stk svg{width:100%;height:100%;display:block;overflow:visible}
 .stk-mochi{width:58px;height:50px}
 .stk-mochi svg path:first-of-type{stroke:#fff}
@@ -781,6 +781,11 @@ html,body{overflow-x:clip;max-width:100%}
 dialog{max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow:auto;overscroll-behavior:contain}
 @media (max-width:640px){
   dialog form .actions,dialog .dlg .actions{position:sticky;bottom:-18px;background:var(--paper);margin:12px -20px -18px;padding:10px 20px calc(12px + env(safe-area-inset-bottom));border-top:1px solid #EFE7DA;z-index:2}
+}
+
+@media (pointer:coarse){
+  [data-cell],[data-add],[data-entry],[data-goal],[data-hl],[data-td-entry],[data-zday],[data-bottle],[data-bottle-read],[data-state],[data-book],[data-ftype],[data-edit-log],.pl-it,.tp-it,.vitem{cursor:pointer}
+  button,a,[role=button],label,select,input,.td-card,.mchip,.bar{-webkit-tap-highlight-color:rgba(63,57,52,.08)}
 }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
@@ -1548,6 +1553,8 @@ $('#fDelete').onclick = () => { pushUndo(); S.entries = S.entries.filter(x => x.
 /* ============ log dialog ============ */
 let editingLog = null;
 function openLog(goalId, logId){
+  if(!S.goals.length){ toast('Add a goal first, or tap Restore to bring in your plan.', 'Add a goal', () => openGoal(null)); return; }
+  if(!goalById(goalId)) goalId = S.goals[0].id;
   const l = logId ? S.logs.find(x => x.id===logId) : null; editingLog = l ? l.id : null;
   $('#lGoal').innerHTML = S.goals.map(g => `<option value="${g.id}">${esc(g.sym)} ${esc(g.name)}</option>`).join('');
   $('#lGoal').value = l ? l.goalId : goalId;
@@ -2846,6 +2853,12 @@ if(!window.claude){
   };
   try{ navigator.storage && navigator.storage.persist && navigator.storage.persist(); }catch(e){}
 }
+
+/* iPhone only sends taps on plain boxes (calendar days, chips, cards) to the page
+   when the box sits inside something that listens for taps. Give it that. */
+const noTap = () => {};
+['#main', 'header.top', '#fullPrev'].forEach(sel => { const el = $(sel); if(el) el.addEventListener('click', noTap); });
+$$('dialog').forEach(d => d.addEventListener('click', noTap));
 /* ============ App mode: sync between devices + install as an app ============
    As a plain file nothing here runs: the planner keeps saving in this browser.
    Opened as a Claude app, your planner is also kept in your private space
